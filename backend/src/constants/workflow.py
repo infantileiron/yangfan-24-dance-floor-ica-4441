@@ -12,8 +12,14 @@ class Stage(str, Enum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    STOPPED = "stopped"
 
 
 class Decision(str, Enum):
     APPROVE = "approve"
     HOLD = "hold"
+
+
+class DatasetKind(str, Enum):
+    BOARD = "board"
+    CALIBRATION = "calibration"

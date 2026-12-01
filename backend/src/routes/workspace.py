@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from src.business.profile import PROFILE
+from src.business.profile import CALIBRATION_PROFILE, PROFILE
 from src.controllers import workspace
 from src.routes.dependencies import analyst, current_account, reviewer
 from src.schemas.requests import Import, ReviewRequest, RunRequest
@@ -14,6 +14,11 @@ def profile():
     return PROFILE
 
 
+@router.get("/calibration-profile")
+def calibration_profile():
+    return CALIBRATION_PROFILE
+
+
 @router.get("/datasets")
 def list_datasets():
     return datasets.list_datasets()
@@ -21,7 +26,7 @@ def list_datasets():
 
 @router.post("/datasets")
 def import_dataset(body: Import, account=Depends(analyst)):
-    return datasets.ingest(body.name, body.csv, account.email)
+    return datasets.ingest(body.name, body.csv, account.email, kind=body.kind.value, lineage=body.lineage)
 
 
 router.add_api_route("/datasets/{dataset_id}", workspace.dataset_details, methods=["GET"])

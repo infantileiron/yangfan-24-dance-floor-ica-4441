@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from src.business.handoff import assignable
 from src.config.settings import Session
 from src.constants.workflow import Decision, Stage
 from src.models.review import Review
@@ -23,7 +24,12 @@ def sign(run_id, body, reviewer):
     with Session.begin() as db:
         run = runs.require(db, run_id)
         if run.status != Stage.SUCCEEDED.value:
+            if run.status == Stage.STOPPED.value:
+                raise HTTPException(409, "新板接法存在歧义，本计算单不可签发。")
             raise HTTPException(409, "计算成功后才能签审。")
+        if not assignable(run.result or {}):
+            raise HTTPException(409, "新板接法存在歧义，本计算单不可签发。")
+        runs.guard_current(db, run)
         if lookup(db, run_id) is not None:
             raise HTTPException(409, "此计算单已有交接决定。")
         valid = {row["sample_id"] for row in run.result["rows"]}

@@ -17,6 +17,7 @@
 | 模块 | 接口 |
 |---|---|
 | 舞板读数版本 | `GET /api/datasets` 查询，`POST /api/datasets` 按内容哈希登记 CSV |
+| 换板标定口径 | `GET /api/calibration-profile` 查询成对换板 CSV 的字段与门槛 |
 | 压力解混运行 | `POST /api/runs` 提交异步计算，`GET /api/runs/{id}` 读取状态、结果和指标 |
 | 左右区触发结果 | `GET /api/domain/sound-cues/{run_id}` 提供下游结构化数据，`GET /api/runs/{id}/csv` 导出明细 |
 | 音响 cue 通道表 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
@@ -42,6 +43,40 @@
 运行参数 `trigger_force` 默认 1.6，范围 0.25–6。对比去零后两区的压力强度，达到阈值即列入该通道。
 
 数据不足或输入口径不成立时，任务返回 `failed` 及诊断信息。演示使用固定种子；可用数据版本 SHA-256、运行参数与依赖版本复现。
+
+## 换板标定换算
+
+巡演换板后，正板读数不再与旧板同口径，但旧板的解混模型仍可靠。换板换算用少量成对拍把新板读数搬回旧板的原始空间，再交给旧板模型解压。
+
+**成对拍与门槛**
+
+- 参考拍：同一拍同时采到旧板与新板四路读数（`bridge_1`–`4` 与 `new_bridge_1`–`4`），用来拟合逐通道仿射映射。换线、反接、增益与零点偏移都由这条映射吸收。
+- 留出拍：只采新板四路读数与左右参考压力垫，独立验收。
+- 待处理拍：只采新板四路读数。
+- 留出拍两区平均绝对误差**各不超过 0.2** 才启用换算；否则本次计算 `failed` 并给出最佳接法的两区 MAE。
+
+**接法歧义即停算**
+
+逐通道仿射无法区分通道，24 种接线分配都会参与拟合。凡是两区 MAE 都不超过 0.2 的接法都算「符合标定」。若两种符合标定的接法给待处理拍分出不同的左右压力，新板直接停算（`stopped`，cue 记为「停算」），不生成交接单；旧板照常解混，结果不受影响。
+
+**旧板照常、结果注明所用标定**
+
+普通解混运行不传 `base_dataset_id`，行为与此前一致；结果 `calibration.mode` 为 `board`。换板换算运行提交时同时给出成对数据集 `dataset_id` 与旧板数据集 `base_dataset_id`；结果 `calibration` 记录采用的接法（`wiring`）、逐通道斜率与零点、旧板模型快照、两区留出 MAE 与合格接法数，可据此复现。
+
+**标定源更新使旧换算失效**
+
+数据版本按 `lineage`（来源编号）分代，重新导入同一 `lineage` 会递增 `revision`。提交时固定当时的数据版本与内容哈希；运行过程中来源被更新、或提交时已存在更新版本，都会使本次计算失效（`failed`，注明「结果不生效」）。导入与结果落库按来源行加锁，同一时刻并发提交也不会让过期结果生效。
+
+成对换板 CSV 字段（`GET /api/calibration-profile` 可查）：
+
+| CSV 字段（按列序） | 含义 | 格式 |
+|---|---|---|
+| `sample_id` / `split` | 样本编号 / 阶段 | text · 参考 / 留出 / 待处理 |
+| `bridge_1`–`4` | 旧板传感头 1–4（mV） | -30–30 · 仅成对参考拍必填 |
+| `new_bridge_1`–`4` | 新板传感头 1–4（mV） | -30–30 |
+| `left_ref` / `right_ref` | 左右参考压力 | -10–10 · 留出拍必填 |
+
+最少 16 个成对参考拍、6 个新板留出拍及 1 个待处理拍；旧板数据集至少 40 个参考拍。
 
 ## 启动
 
@@ -72,7 +107,7 @@ curl -fsS http://127.0.0.1:19503/api/auth/login \
 
 ## 演示班次
 
-种子数据 `踏汐_双区压感复排_2026-11-29.csv` 的文件可从数据版本接口导出。
+种子数据 `踏汐_双区压感复排_2026-11-29.csv` 的文件可从数据版本接口导出。换板演示的成对数据 `踏汐_换板标定_2026-12-07.csv` 同时登记。
 
 1. 08:35 读取四路传感头桥式电压与独立压力垫。
 2. 08:50 上传 240 参考拍、64 留出拍和 6 待处理 cue。
@@ -81,11 +116,14 @@ curl -fsS http://127.0.0.1:19503/api/auth/login \
 5. 09:10 核对 TX-P01 左区、TX-P02 双区和 TX-P03 静默。
 6. 09:20 复核后交给音响员导入左右通道 cue 表。
 
+换板后新增一步：对同拍采集新旧两块板，上传成对数据（`kind=calibration`），再以 `dataset_id` 取成对数据、`base_dataset_id` 取旧板数据提交换算。若留出两区 MAE 超过 0.2，或多种接法左右不一致，新板停算并保留旧板结果。
+
 ## 维护
 
 - 在容器内重播 seed，执行 `docker compose exec -T backend python -m scripts.seed_demo`。同内容只登记一次。
 - 本地开发可安装 `backend/requirements.txt`，进入 `backend/` 后为 API 与 worker 设置相同的数据库和 Redis 连接，再分别运行 `uvicorn src.main:app` 和 `python -m src.worker`。
-- `backend/src/business` 存放数据生成、核心算法和业务交接，`models/routes/services` 管理存储、认证、任务和复核，`scripts/seed_demo.py` 与 `migrations` 负责初始化。
+- `backend/src/business` 存放数据生成、核心算法和业务交接（`separation.py` 旧板解混、`transfer.py` 换板标定），`models/routes/services` 管理存储、认证、任务和复核，`scripts/seed_demo.py` 与 `migrations` 负责初始化。
+- `backend/tests` 覆盖换板标定：换线反接恢复、留出验收、接法歧义停算与旧板不受影响。运行 `cd backend && python -m pytest tests -q`。
 - `BACKEND_PORT`、`DB_PORT` 控制本机端口，`SEED_DEMO` 控制启动演示数据，`DB_PASSWORD` 和 `JWT_SECRET` 配置连接与签名。部署时使用独立签名密钥及数据库密码，并关闭演示数据。
 - `Role`、`Stage`、`Decision` 位于 `src/constants/workflow.py`，用于 JWT、运行响应和复核接口。
 - 停止本项目用 `docker compose down`，保留数据库与计算产物命名卷。

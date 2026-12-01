@@ -12,6 +12,9 @@ router = APIRouter()
 def get_handoff(run_id: str):
     with Session() as db:
         run = require(db, run_id)
+        if run.status == Stage.STOPPED.value and run.result is not None:
+            # New board held on ambiguous wiring: report the stop, assign no side.
+            return {"run_id": run.id, **project_handoff(run.result)}
         if run.status != Stage.SUCCEEDED.value or run.result is None:
             raise HTTPException(409, "计算完成后才能生成交接清单。")
         return {"run_id": run.id, **project_handoff(run.result)}

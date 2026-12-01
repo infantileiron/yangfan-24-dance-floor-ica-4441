@@ -1,6 +1,5 @@
 from fastapi import Response
 
-from src.business.profile import PROFILE
 from src.config.settings import Session
 from src.schemas.resources import dataset_view, review_view, run_view
 from src.services import datasets, reviews, runs
@@ -15,7 +14,8 @@ def dataset_details(dataset_id):
 def dataset_csv(dataset_id):
     with Session() as db:
         dataset = datasets.require(db, dataset_id)
-        contents = render_csv(dataset.rows, [field["key"] for field in PROFILE["columns"]])
+        columns = datasets.columns_for(dataset.kind)
+        contents = render_csv(dataset.rows, [field["key"] for field in columns])
         return Response(contents, media_type="text/csv", headers={
             "Content-Disposition": f'attachment; filename="{dataset_id}-input.csv"',
         })

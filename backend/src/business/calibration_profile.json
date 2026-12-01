@@ -1,0 +1,104 @@
+{
+  "title": "踏汐舞台·换板标定换算",
+  "columns": [
+    {
+      "key": "sample_id",
+      "label": "样本编号",
+      "type": "text"
+    },
+    {
+      "key": "split",
+      "label": "阶段",
+      "type": "text",
+      "choices": [
+        "参考",
+        "留出",
+        "待处理"
+      ]
+    },
+    {
+      "key": "bridge_1",
+      "label": "旧板传感头（成对参考拍必填） 1（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_2",
+      "label": "旧板传感头（成对参考拍必填） 2（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_3",
+      "label": "旧板传感头（成对参考拍必填） 3（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_4",
+      "label": "旧板传感头（成对参考拍必填） 4（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "new_bridge_1",
+      "label": "新板传感头 1（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30
+    },
+    {
+      "key": "new_bridge_2",
+      "label": "新板传感头 2（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30
+    },
+    {
+      "key": "new_bridge_3",
+      "label": "新板传感头 3（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30
+    },
+    {
+      "key": "new_bridge_4",
+      "label": "新板传感头 4（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30
+    },
+    {
+      "key": "left_ref",
+      "label": "左参考压力",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "optional": true
+    },
+    {
+      "key": "right_ref",
+      "label": "右参考压力",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "optional": true
+    }
+  ],
+  "requirements": {
+    "reference_pairs": 16,
+    "holdout": 6,
+    "holdout_mae_limit": 0.2,
+    "note": "参考拍须两块板同拍成对；留出拍只收新板读数与独立压力垫。"
+  },
+  "seed_name": "踏汐_换板标定_2026-12-07.csv",
+  "method": "以成对参考拍将新板读数经逐通道仿射映射回旧板原始空间，再套用旧板 FastICA 解混模型；留出拍独立验收，两区 MAE 各不超过 0.2 才启用换算。"
+}
